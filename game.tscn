@@ -1,0 +1,82 @@
+[gd_scene load_steps=6 format=4]
+
+[ext_resource type="Script" path="res://game.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://player.tscn" id="2_player"]
+[ext_resource type="PackedScene" path="res://spike.tscn" id="3_spike"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_g1"]
+size = Vector2(2700, 50)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_g2"]
+size = Vector2(2800, 50)
+
+[node name="Game" type="Node2D"]
+script = ExtResource("1_script")
+
+[node name="Camera2D" type="Camera2D" parent="."]
+position = Vector2(640, 350)
+
+[node name="Ground1" type="StaticBody2D" parent="."]
+position = Vector2(1150, 575)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Ground1"]
+shape = SubResource("RectangleShape2D_g1")
+
+[node name="Visual" type="Polygon2D" parent="Ground1"]
+color = Color(0.15, 0.15, 0.25, 1)
+polygon = PackedVector2Array(-1350, -25, 1350, -25, 1350, 225, -1350, 225)
+
+[node name="Surface" type="Line2D" parent="Ground1"]
+points = PackedVector2Array(-1350, -25, 1350, -25)
+width = 3.0
+default_color = Color(0.4, 0.4, 0.55, 1)
+
+[node name="Ground2" type="StaticBody2D" parent="."]
+position = Vector2(4100, 575)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Ground2"]
+shape = SubResource("RectangleShape2D_g2")
+
+[node name="Visual" type="Polygon2D" parent="Ground2"]
+color = Color(0.15, 0.15, 0.25, 1)
+polygon = PackedVector2Array(-1400, -25, 1400, -25, 1400, 225, -1400, 225)
+
+[node name="Surface" type="Line2D" parent="Ground2"]
+points = PackedVector2Array(-1400, -25, 1400, -25)
+width = 3.0
+default_color = Color(0.4, 0.4, 0.55, 1)
+
+[node name="Player" parent="." instance=ExtResource("2_player")]
+position = Vector2(200, 527)
+
+[node name="Obstacles" type="Node2D" parent="."]
+
+[node name="Spike1" parent="Obstacles" instance=ExtResource("3_spike")]
+position = Vector2(800, 525)
+
+[node name="Spike2" parent="Obstacles" instance=ExtResource("3_spike")]
+position = Vector2(1400, 525)
+
+[node name="Spike3" parent="Obstacles" instance=ExtResource("3_spike")]
+position = Vector2(1800, 525)
+
+[node name="Spike4" parent="Obstacles" instance=ExtResource("3_spike")]
+position = Vector2(1850, 525)
+
+[node name="Spike5" parent="Obstacles" instance=ExtResource("3_spike")]
+position = Vector2(3200, 525)
+
+[node name="Spike6" parent="Obstacles" instance=ExtResource("3_spike")]
+position = Vector2(3250, 525)
+
+[node name="Spike7" parent="Obstacles" instance=ExtResource("3_spike")]
+position = Vector2(3300, 525)
+
+[node name="Spike8" parent="Obstacles" instance=ExtResource("3_spike")]
+position = Vector2(4600, 525)
+
+[node name="Spike9" parent="Obstacles" instance=ExtResource("3_spike")]
+position = Vector2(4650, 525)
+
+[node name="Spike10" parent="Obstacles" instance=ExtResource("3_spike")]
+position = Vector2(5000, 525)
