@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>점프맵 - Geometry Dash</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #1a0a3e; display: flex; justify-content: center; align-items: center; height: 100vh; overflow: hidden; }
+  canvas { display: block; cursor: pointer; }
+  #ui { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); color: #fff; font-family: monospace; font-size: 18px; text-align: center; pointer-events: none; }
+  #message { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #fff; font-family: monospace; font-size: 28px; text-align: center; pointer-events: none; display: none; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="ui"></div>
+<div id="message"></div>
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const ui = document.getElementById('ui');
+const msg = document.getElementById('message');
+
+canvas.width = 1280;
+canvas.height = 720;
+
+// === 게임 설정 ===
+const SPEED = 350;
+const JUMP_VEL = -750;
+const GRAVITY = 2000;
+const ROT_SPEED = 10;
+const PLAYER_SIZE = 50;
+const GROUND_Y = 550;
+
+// === 레벨 데이터 ===
+// 점프 물리: SPEED=350, 수평거리=262px, 최대높이=140px
+// 큐브 간격: ~180px (여유있게), 동그라미(더블점프): ~280px
+const levels = [
+  // ===== 레벨 1: 시작의 거리 =====
+  {
+    name: '시작의 거리',
+    grounds: [
+      { x: -200, w: 2200 },   // ~2000
+      { x: 2150, w: 1600 },   // gap 150px (2000~2150)
+      { x: 3900, w: 1800 },   // gap 150px (3750~3900)
+    ],
+    spikes: [400, 1500, 1550, 2800, 2850, 2900, 4600, 4650],
+    platforms: [
+      // 워밍업 (같은 높이)
+      { x: 450,  w: 70, h: 60 },
+      { x: 700,  w: 70, h: 60 },
+      { x: 950,  w: 70, h: 60 },
+      // 계단 올라가기
+      { x: 1180, w: 80, h: 60 },
+      { x: 1380, w: 80, h: 120 },
+      { x: 1560, w: 80, h: 180 },
+      // 내려오기
+      { x: 1780, w: 80, h: 120 },
+      { x: 1980, w: 80, h: 60 },
+      // 갭 구간 징검다리
+      { x: 2100, w: 70, h: 60 },
+      // 높낮이 믹스
+      { x: 2350, w: 70, h: 100 },
+      { x: 2560, w: 80, h: 60 },
+      { x: 2750, w: 70, h: 120 },
+      { x: 2950, w: 80, h: 180 },
+      { x: 3170, w: 70, h: 120 },
+      // 갭2 징검다리
+      { x: 3400, w: 80, h: 80 },
+      { x: 3600, w: 70, h: 60 },
+      { x: 3830, w: 70, h: 60 },
+      // 계단 올라가기
+      { x: 4050, w: 80, h: 60 },
+      { x: 4250, w: 80, h: 120 },
+      { x: 4430, w: 80, h: 180 },
+      { x: 4650, w: 80, h: 120 },
+      // 피날레 러시
+      { x: 4860, w: 70, h: 80 },
+      { x: 5060, w: 70, h: 80 },
+      { x: 5260, w: 100, h: 80 },
+    ],
+    portals: [],
+    jumpPads: [
+      { x: 1150 },    // 계단 전 부스트
+      { x: 2320 },    // 높낮이 믹스 전
+      { x: 3360 },    // 갭2 전
+      { x: 4820 },    // 피날레 전
+    ],
+    levelEnd: 5500,
+  },
+
+  // ===== 레벨 2: 더블점프 도시 =====
+  {
+    name: '더블점프 도시',
+    grounds: [
+      { x: -200, w: 1500 },
+      { x: 1450, w: 1200 },  // gap 150
+      { x: 2800, w: 1000 },  // gap 150
+      { x: 3950, w: 1800 },  // gap 150
+    ],
+    spikes: [500, 550, 2000, 2050, 3200, 4400, 4450, 5200],
+    platforms: [
+      // 큐브 워밍업
+      { x: 450,  w: 80, h: 60 },
+      { x: 660,  w: 80, h: 100 },
+      { x: 880,  w: 80, h: 60 },
+      // 동그라미 구간 (더블점프, 넓은 간격 OK)
+      { x: 1200, w: 80, h: 120 },
+      { x: 1500, w: 90, h: 200 },
+      { x: 1800, w: 80, h: 250 },
+      { x: 2100, w: 80, h: 200 },
+      // 혼합
+      { x: 2400, w: 80, h: 100 },
+      { x: 2620, w: 80, h: 150 },
+      { x: 2850, w: 80, h: 100 },
+      // 큐브 복귀
+      { x: 3100, w: 80, h: 80 },
+      { x: 3300, w: 70, h: 120 },
+      { x: 3500, w: 80, h: 60 },
+      // 동그라미 다시
+      { x: 3750, w: 80, h: 180 },
+      { x: 4050, w: 90, h: 250 },
+      { x: 4350, w: 80, h: 180 },
+      // 피날레 (큐브)
+      { x: 4600, w: 80, h: 100 },
+      { x: 4800, w: 80, h: 60 },
+      { x: 5000, w: 80, h: 100 },
+      { x: 5200, w: 100, h: 60 },
+    ],
+    portals: [
+      { x: 1100, type: 'circle' },
+      { x: 2950, type: 'cube' },
+      { x: 3650, type: 'circle' },
+      { x: 4500, type: 'cube' },
+    ],
+    jumpPads: [
+      { x: 420 },     // 워밍업
+      { x: 1160 },    // 동그라미 전
+      { x: 3060 },    // 큐브 복귀 후
+      { x: 4560 },    // 피날레 전
+    ],
+    levelEnd: 5500,
+  },
+
+  // ===== 레벨 3: 밤하늘 질주 =====
+  {
+    name: '밤하늘 질주',
+    grounds: [
+      { x: -200, w: 1300 },   // 넉넉한 시작
+      { x: 1250, w: 1200 },   // gap 150
+      { x: 2600, w: 1100 },   // gap 150
+      { x: 3850, w: 1800 },   // gap 150
+    ],
+    spikes: [
+      500, 1600, 2900, 4200, 4800,
+    ],
+    platforms: [
+      // 큐브 시작 (넓고 여유)
+      { x: 400,  w: 80, h: 60 },
+      { x: 620,  w: 80, h: 80 },
+      { x: 850,  w: 80, h: 60 },
+      // 동그라미 구간 (넓은 플랫폼, 여유 간격)
+      { x: 1150, w: 90, h: 120 },
+      { x: 1420, w: 90, h: 180 },
+      { x: 1700, w: 90, h: 200 },
+      { x: 1980, w: 90, h: 150 },
+      // 큐브 구간 (쉬운 계단)
+      { x: 2250, w: 80, h: 80 },
+      { x: 2450, w: 80, h: 60 },
+      { x: 2650, w: 80, h: 100 },
+      // 동그라미 다시 (여유있는 고공)
+      { x: 2920, w: 90, h: 150 },
+      { x: 3200, w: 90, h: 200 },
+      { x: 3480, w: 90, h: 150 },
+      // 큐브 복귀 (쉬운 마무리)
+      { x: 3750, w: 80, h: 80 },
+      { x: 3950, w: 80, h: 60 },
+      { x: 4150, w: 80, h: 100 },
+      { x: 4350, w: 80, h: 60 },
+      // 피날레 (같은 높이 러시)
+      { x: 4600, w: 80, h: 80 },
+      { x: 4800, w: 80, h: 80 },
+      { x: 5000, w: 80, h: 80 },
+      { x: 5200, w: 120, h: 80 },
+    ],
+    portals: [
+      { x: 1050, type: 'circle' },
+      { x: 2150, type: 'cube' },
+      { x: 2820, type: 'circle' },
+      { x: 3650, type: 'cube' },
+    ],
+    jumpPads: [
+      { x: 370 },
+      { x: 1100 },
+      { x: 1650 },
+      { x: 2210 },
+      { x: 2870 },
+      { x: 3700 },
+      { x: 4550 },
+      { x: 4950 },
+    ],
+    levelEnd: 5500,
+  },
+];
+
+// 플랫폼 창문 생성
+for (const lv of levels) {
+  for (const p of lv.platforms) {
+    p.top = GROUND_Y - p.h;
+    p.windows = [];
+    const winCols = Math.max(1, Math.floor((p.w - 16) / 30));
+    const winRows = Math.max(1, Math.floor((p.h - 20) / 40));
+    for (let row = 0; row < winRows; row++) {
+      for (let col = 0; col < winCols; col++) {
+        const winW = Math.min(22, (p.w - 16) / winCols - 4);
+        const winH = Math.min(30, (p.h - 20) / winRows - 6);
+        const marginX = (p.w - winCols * (winW + 4)) / 2 + 2;
+        p.windows.push({ rx: marginX + col * (winW + 4), ry: 10 + row * (winH + 6), w: winW, h: winH });
+      }
+    }
+  }
+}
+
+// === 상태 ===
+let currentLevel = 0;
+let attempts = 1;
+let bestProgress = [0, 0, 0];
+let levelCleared = [false, false, false];
+let gameState = 'menu'; // menu, playing, dead, win
+let restartTimer = 0;
+let menuTime = 0;
+let menuCubeY = 400;
+let menuCubeVY = 0;
+let menuSelection = 0;
+
+// 플레이어
+let playerForm = 'cube'; // cube, circle
+let jumpsLeft = 1;
+let player = { x: 200, y: GROUND_Y - PLAYER_SIZE / 2, vy: 0, rotation: 0, onGround: true };
+
+// 현재 레벨 참조
+let lv = levels[0];
+
+// === 배경 건물 ===
+function generateBuildings(count, minH, maxH, minW, maxW, seed) {
+  const buildings = [];
+  let rng = seed;
+  function rand() { rng = (rng * 16807) % 2147483647; return rng / 2147483647; }
+  let bx = -400;
+  for (let i = 0; i < count; i++) {
+    const w = minW + rand() * (maxW - minW);
+    const h = minH + rand() * (maxH - minH);
+    const gap = 30 + rand() * 80;
+    const windows = [];
+    const wc = Math.floor((w - 20) / 35), wr = Math.floor((h - 30) / 45);
+    for (let r = 0; r < wr; r++)
+      for (let c = 0; c < wc; c++)
+        if (rand() > 0.3) windows.push({ rx: 12+c*35, ry: 15+r*45, w: 25, h: 35, lit: rand()>0.6 });
+    buildings.push({ x: bx, w, h, windows });
+    bx += w + gap;
+  }
+  return buildings;
+}
+const bgBuildings1 = generateBuildings(40, 80, 250, 60, 140, 12345);
+const bgBuildings2 = generateBuildings(30, 50, 180, 50, 110, 67890);
+
+// === 입력 ===
+let jumpPressed = false;
+let jumpHeld = false;
+
+function onPress(e) {
+  if (gameState === 'menu') { startGame(); return; }
+  jumpPressed = true; jumpHeld = true;
+}
+function onRelease() { jumpHeld = false; }
+
+function startGame() {
+  lv = levels[currentLevel];
+  gameState = 'playing';
+  attempts = 1;
+  playerForm = 'cube';
+  jumpsLeft = 1;
+  resetPlayer();
+  ui.style.display = 'block';
+}
+
+function resetPlayer() {
+  player.x = 200;
+  player.y = GROUND_Y - PLAYER_SIZE / 2;
+  player.vy = 0;
+  player.rotation = 0;
+  player.onGround = true;
+  playerForm = 'cube';
+  jumpsLeft = 1;
+  lastPadHit = -1;
+  gameState = 'playing';
+  jumpPressed = false;
+  jumpHeld = false;
+  msg.style.display = 'none';
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'Enter') { e.preventDefault(); onPress(); }
+  // 메뉴 레벨 선택
+  if (gameState === 'menu') {
+    if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+      e.preventDefault();
+      if (e.code === 'ArrowLeft') menuSelection = Math.max(0, menuSelection - 1);
+      if (e.code === 'ArrowRight') menuSelection = Math.min(2, menuSelection + 1);
+      currentLevel = menuSelection;
+    }
+  }
+});
+document.addEventListener('keyup', (e) => {
+  if (e.code === 'Space' || e.code === 'ArrowUp') onRelease();
+});
+canvas.addEventListener('mousedown', (e) => {
+  if (gameState === 'menu') {
+    // 레벨 버튼 클릭 체크
+    const rect = canvas.getBoundingClientRect();
+    const mx = (e.clientX - rect.left) * (1280 / rect.width);
+    const my = (e.clientY - rect.top) * (720 / rect.height);
+    for (let i = 0; i < 3; i++) {
+      const bx = 340 + i * 200;
+      if (mx > bx && mx < bx + 160 && my > 390 && my < 470) {
+        menuSelection = i;
+        currentLevel = i;
+        startGame();
+        return;
+      }
+    }
+    onPress();
+    return;
+  }
+  onPress();
+});
+canvas.addEventListener('mouseup', onRelease);
+canvas.addEventListener('touchstart', (e) => { e.preventDefault(); onPress(); });
+canvas.addEventListener('touchend', onRelease);
+
+// === 충돌 ===
+function findFloor(px, py, vy) {
+  const feet = py + PLAYER_SIZE / 2;
+  const halfW = PLAYER_SIZE / 2 - 2;
+  let bestY = null;
+  for (const g of lv.grounds) {
+    if (px + halfW > g.x && px - halfW < g.x + g.w)
+      if (feet >= GROUND_Y && feet <= GROUND_Y + 30) {
+        const ly = GROUND_Y - PLAYER_SIZE / 2;
+        if (bestY === null || ly < bestY) bestY = ly;
+      }
+  }
+  for (const p of lv.platforms) {
+    if (px + halfW > p.x && px - halfW < p.x + p.w)
+      if (feet >= p.top && feet <= p.top + 30 && vy >= 0) {
+        const ly = p.top - PLAYER_SIZE / 2;
+        if (bestY === null || ly < bestY) bestY = ly;
+      }
+  }
+  return bestY;
+}
+
+function hitPlatformWall(px, py) {
+  const halfP = PLAYER_SIZE / 2 - 2;
+  const right = px + halfP, top = py - halfP, bottom = py + halfP;
+  for (const p of lv.platforms) {
+    if (right > p.x && right < p.x + 15 && bottom > p.top + 5 && top < GROUND_Y - 5) return true;
+  }
+  return false;
+}
+
+function hitSpike(px, py) {
+  const r = PLAYER_SIZE / 2 - 4;
+  for (const sx of lv.spikes) {
+    const spikeTop = GROUND_Y - 50;
+    if (Math.abs(px - sx) < 22 && py + r > spikeTop + 10 && py - r < GROUND_Y) return true;
+  }
+  return false;
+}
+
+function checkPortals(px) {
+  for (const portal of lv.portals) {
+    if (Math.abs(px - portal.x) < 30) {
+      if (portal.type === 'circle' && playerForm !== 'circle') {
+        playerForm = 'circle';
+        jumpsLeft = player.onGround ? 2 : Math.max(jumpsLeft, 1);
+      } else if (portal.type === 'cube' && playerForm !== 'cube') {
+        playerForm = 'cube';
+        jumpsLeft = player.onGround ? 1 : Math.min(jumpsLeft, 1);
+      }
+    }
+  }
+}
+
+const JUMPPAD_BOOST = -1300; // 일반 점프(-750)의 1.7배
+let lastPadHit = -1; // 같은 패드 중복 방지
+
+function checkJumpPads(px, py, onGround) {
+  if (!lv.jumpPads || !onGround) return false;
+  const feet = py + PLAYER_SIZE / 2;
+  for (let i = 0; i < lv.jumpPads.length; i++) {
+    const pad = lv.jumpPads[i];
+    if (Math.abs(px - pad.x) < 30 && feet >= GROUND_Y - 5 && i !== lastPadHit) {
+      lastPadHit = i;
+      return true;
+    }
+  }
+  return false;
+}
+
+// === 업데이트 ===
+let lastTime = 0;
+
+function update(timestamp) {
+  const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
+  lastTime = timestamp;
+
+  if (gameState === 'menu') {
+    menuTime += dt;
+    menuCubeVY += 1200 * dt;
+    menuCubeY += menuCubeVY * dt;
+    if (menuCubeY > 340) { menuCubeY = 340; menuCubeVY = -400; }
+    drawMenu();
+    requestAnimationFrame(update);
+    return;
+  }
+
+  if (gameState === 'dead' || gameState === 'win') {
+    restartTimer -= dt;
+    if (restartTimer <= 0) {
+      if (gameState === 'dead') { attempts++; ui.textContent = 'Attempt ' + attempts; resetPlayer(); }
+      if (gameState === 'win') { gameState = 'menu'; ui.style.display = 'none'; msg.style.display = 'none'; }
+    }
+    draw();
+    requestAnimationFrame(update);
+    return;
+  }
+
+  // 중력
+  if (!player.onGround) {
+    player.vy += GRAVITY * dt;
+    player.rotation += ROT_SPEED * dt;
+  } else {
+    if (playerForm === 'cube')
+      player.rotation = Math.round(player.rotation / (Math.PI / 2)) * (Math.PI / 2);
+  }
+
+  // 점프 (cube=1회, circle=2회 더블점프)
+  if ((jumpPressed || jumpHeld) && jumpsLeft > 0) {
+    // 바닥이거나 공중 더블점프 가능
+    if (player.onGround || (playerForm === 'circle' && jumpsLeft > 0)) {
+      player.vy = JUMP_VEL;
+      player.onGround = false;
+      jumpsLeft--;
+    }
+  }
+  jumpPressed = false;
+
+  // 이동
+  player.x += SPEED * dt;
+  player.y += player.vy * dt;
+
+  // 착지
+  player.onGround = false;
+  if (player.vy >= 0) {
+    const floorY = findFloor(player.x, player.y, player.vy);
+    if (floorY !== null) {
+      player.y = floorY;
+      player.vy = 0;
+      player.onGround = true;
+      jumpsLeft = (playerForm === 'circle') ? 2 : 1;
+    }
+  }
+
+  // 포탈 체크
+  checkPortals(player.x);
+
+  // 점프패드 체크 (착지 상태에서 밟으면 슈퍼점프)
+  if (checkJumpPads(player.x, player.y, player.onGround)) {
+    player.vy = JUMPPAD_BOOST;
+    player.onGround = false;
+    jumpsLeft = (playerForm === 'circle') ? 1 : 0; // 동그라미면 공중 1회 추가 가능
+  }
+
+  // 충돌
+  if (hitPlatformWall(player.x, player.y)) die();
+  if (hitSpike(player.x, player.y)) die();
+  if (player.y > 1000) die();
+
+  // 클리어
+  if (player.x >= lv.levelEnd) {
+    gameState = 'win';
+    levelCleared[currentLevel] = true;
+    msg.innerHTML = 'LEVEL ' + (currentLevel + 1) + ' COMPLETE!<br><span style="font-size:18px">잠시 후 메뉴로...</span>';
+    msg.style.display = 'block';
+    restartTimer = 2.5;
+  }
+
+  // 진행률
+  const progress = Math.min(Math.floor((player.x / lv.levelEnd) * 100), 100);
+  if (progress > bestProgress[currentLevel]) bestProgress[currentLevel] = progress;
+  ui.textContent = 'Lv.' + (currentLevel + 1) + ' ' + lv.name + '  |  Attempt ' + attempts + '  |  ' + progress + '%';
+
+  draw();
+  requestAnimationFrame(update);
+}
+
+function die() {
+  gameState = 'dead';
+  msg.textContent = '스페이스로 재시작';
+  msg.style.display = 'block';
+  restartTimer = 0.7;
+}
+
+// === 메뉴 그리기 ===
+function drawMenu() {
+  ctx.clearRect(0, 0, 1280, 720);
+
+  // 배경
+  const sky = ctx.createLinearGradient(0, 0, 0, 720);
+  sky.addColorStop(0, '#1a0535');
+  sky.addColorStop(0.4, '#2a0845');
+  sky.addColorStop(0.7, '#3b1578');
+  sky.addColorStop(1, '#1a0a3e');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, 1280, 720);
+
+  // 달
+  const mx = 950, my = 120;
+  const glow = ctx.createRadialGradient(mx, my, 30, mx, my, 180);
+  glow.addColorStop(0, 'rgba(255,255,255,0.25)');
+  glow.addColorStop(0.5, 'rgba(200,180,255,0.06)');
+  glow.addColorStop(1, 'transparent');
+  ctx.fillStyle = glow;
+  ctx.fillRect(mx - 200, my - 200, 400, 400);
+  ctx.fillStyle = '#e8e0f0';
+  ctx.beginPath(); ctx.arc(mx, my, 50, 0, Math.PI * 2); ctx.fill();
+
+  // 건물
+  drawBuildingLayer(bgBuildings1, 0, 'rgba(30,15,60,0.7)', 'rgba(40,20,70,0.6)', 'rgba(80,50,120,0.4)');
+  drawBuildingLayer(bgBuildings2, 0, 'rgba(25,10,55,0.85)', 'rgba(35,15,65,0.7)', 'rgba(70,40,110,0.5)');
+
+  // 바닥
+  const gGrad = ctx.createLinearGradient(0, GROUND_Y, 0, 720);
+  gGrad.addColorStop(0, '#1a0a3e');
+  gGrad.addColorStop(1, '#0d0520');
+  ctx.fillStyle = gGrad;
+  ctx.fillRect(0, GROUND_Y, 1280, 170);
+  ctx.strokeStyle = '#5a3a8a'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(0, GROUND_Y); ctx.lineTo(1280, GROUND_Y); ctx.stroke();
+
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  // 타이틀
+  ctx.shadowColor = '#a855f7'; ctx.shadowBlur = 40;
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 80px sans-serif';
+  ctx.fillText('점프맵', 640, 140);
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = 'rgba(200,180,255,0.5)';
+  ctx.font = '20px monospace';
+  ctx.fillText('Geometry Dash Style', 640, 195);
+
+  // 바운스 큐브
+  ctx.save();
+  ctx.translate(640, menuCubeY);
+  ctx.rotate(Math.sin(menuTime * 3) * 0.15);
+  ctx.fillStyle = '#4dff88'; ctx.shadowColor = '#4dff88'; ctx.shadowBlur = 20;
+  ctx.fillRect(-25, -25, 50, 50); ctx.shadowBlur = 0;
+  ctx.strokeStyle = '#2adc64'; ctx.lineWidth = 3;
+  ctx.strokeRect(-25, -25, 50, 50);
+  ctx.fillStyle = '#fff'; ctx.fillRect(3, -12, 18, 18);
+  ctx.fillStyle = '#000'; ctx.fillRect(11, -8, 10, 10);
+  ctx.restore();
+
+  // 레벨 선택 카드
+  const levelNames = ['시작의 거리', '더블점프 도시', '밤하늘 질주'];
+  const levelDiff = ['EASY', 'NORMAL', 'HARD'];
+  const levelColors = ['#4dff88', '#ffaa44', '#ff4466'];
+
+  for (let i = 0; i < 3; i++) {
+    const bx = 340 + i * 200;
+    const by = 390;
+    const bw = 160, bh = 80;
+    const selected = (i === menuSelection);
+
+    // 카드 배경
+    ctx.fillStyle = selected ? 'rgba(75,0,130,0.7)' : 'rgba(40,10,80,0.5)';
+    ctx.strokeStyle = selected ? levelColors[i] : 'rgba(150,130,200,0.3)';
+    ctx.lineWidth = selected ? 3 : 1;
+    ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 12); ctx.fill(); ctx.stroke();
+
+    // 레벨 번호
+    ctx.fillStyle = levelColors[i];
+    ctx.font = 'bold 28px sans-serif';
+    ctx.fillText('Lv.' + (i + 1), bx + bw / 2, by + 25);
+
+    // 레벨 이름
+    ctx.fillStyle = '#fff';
+    ctx.font = '14px sans-serif';
+    ctx.fillText(levelNames[i], bx + bw / 2, by + 48);
+
+    // 난이도
+    ctx.fillStyle = levelColors[i];
+    ctx.font = 'bold 11px monospace';
+    ctx.fillText(levelDiff[i], bx + bw / 2, by + 68);
+
+    // 클리어 마크
+    if (levelCleared[i]) {
+      ctx.fillStyle = '#4dff88';
+      ctx.font = '16px sans-serif';
+      ctx.fillText('CLEAR', bx + bw / 2, by - 10);
+    }
+
+    // 최고 기록
+    if (bestProgress[i] > 0) {
+      ctx.fillStyle = 'rgba(200,180,255,0.5)';
+      ctx.font = '12px monospace';
+      ctx.fillText('Best: ' + bestProgress[i] + '%', bx + bw / 2, by + bh + 18);
+    }
+  }
+
+  // 안내
+  ctx.fillStyle = 'rgba(200,180,255,0.4)';
+  ctx.font = '16px monospace';
+  ctx.fillText('← → 레벨 선택  |  SPACE / 클릭으로 시작', 640, 540);
+
+  // 동그라미 모드 설명
+  ctx.fillStyle = 'rgba(255,170,68,0.5)';
+  ctx.font = '14px monospace';
+  ctx.fillText('🟡 포탈 통과 → 동그라미 모드 (더블점프!)', 640, 580);
+
+  ctx.restore();
+}
+
+// === 배경 건물 그리기 ===
+function drawBuildingLayer(buildings, parallax, baseColor, windowColor, windowLitColor) {
+  const camX = (gameState === 'menu') ? 0 : player.x - 350;
+  const offsetX = camX * parallax;
+  ctx.save();
+  ctx.translate(-offsetX, 0);
+  for (const b of buildings) {
+    if (b.x + b.w < offsetX - 100 || b.x > offsetX + 1400) continue;
+    const bx = b.x, by = GROUND_Y - b.h;
+    ctx.fillStyle = baseColor;
+    ctx.fillRect(bx, by, b.w, b.h);
+    ctx.strokeStyle = 'rgba(200,200,220,0.15)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(bx, GROUND_Y); ctx.lineTo(bx, by); ctx.lineTo(bx+b.w, by); ctx.lineTo(bx+b.w, GROUND_Y); ctx.stroke();
+    for (const win of b.windows) {
+      const wx = bx+win.rx, wy = by+win.ry;
+      ctx.fillStyle = 'rgba(180,180,200,0.12)';
+      ctx.fillRect(wx-2, wy-2, win.w+4, win.h+4);
+      const grad = ctx.createLinearGradient(wx, wy, wx, wy+win.h);
+      grad.addColorStop(0, 'rgba(10,5,30,0.9)');
+      grad.addColorStop(1, win.lit ? windowLitColor : windowColor);
+      ctx.fillStyle = grad;
+      ctx.fillRect(wx, wy, win.w, win.h);
+      if (win.h > 25) {
+        ctx.strokeStyle = 'rgba(100,80,140,0.3)'; ctx.lineWidth = 1;
+        const midY = wy + win.h * 0.45;
+        ctx.beginPath(); ctx.moveTo(wx, midY); ctx.lineTo(wx+win.w, midY); ctx.stroke();
+        const midX = wx + win.w / 2;
+        ctx.beginPath(); ctx.moveTo(midX, midY); ctx.lineTo(midX, wy+win.h); ctx.stroke();
+      }
+    }
+  }
+  ctx.restore();
+}
+
+// === 게임 그리기 ===
+function draw() {
+  ctx.clearRect(0, 0, 1280, 720);
+
+  // 하늘
+  const sky = ctx.createLinearGradient(0, 0, 0, 720);
+  sky.addColorStop(0, '#2a0845'); sky.addColorStop(0.4, '#3b1578');
+  sky.addColorStop(0.7, '#4a1a8a'); sky.addColorStop(1, '#1a0a3e');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, 1280, 720);
+
+  // 달
+  const camX = player.x - 350;
+  const moonX = 900 - camX * 0.05, moonY = 120;
+  ctx.save();
+  const moonGlow = ctx.createRadialGradient(moonX, moonY, 40, moonX, moonY, 200);
+  moonGlow.addColorStop(0, 'rgba(255,255,255,0.3)');
+  moonGlow.addColorStop(0.5, 'rgba(200,180,255,0.08)');
+  moonGlow.addColorStop(1, 'transparent');
+  ctx.fillStyle = moonGlow; ctx.fillRect(moonX-200, moonY-200, 400, 400);
+  ctx.fillStyle = '#e8e0f0'; ctx.beginPath(); ctx.arc(moonX, moonY, 60, 0, Math.PI*2); ctx.fill();
+  ctx.restore();
+
+  drawBuildingLayer(bgBuildings1, 0.1, 'rgba(30,15,60,0.8)', 'rgba(40,20,70,0.7)', 'rgba(80,50,120,0.5)');
+  drawBuildingLayer(bgBuildings2, 0.25, 'rgba(25,10,55,0.9)', 'rgba(35,15,65,0.8)', 'rgba(70,40,110,0.6)');
+
+  ctx.save();
+  ctx.translate(-camX, 0);
+
+  // 지형
+  for (const g of lv.grounds) {
+    const gGrad = ctx.createLinearGradient(0, GROUND_Y, 0, GROUND_Y + 200);
+    gGrad.addColorStop(0, '#1a0a3e'); gGrad.addColorStop(1, '#0d0520');
+    ctx.fillStyle = gGrad; ctx.fillRect(g.x, GROUND_Y, g.w, 200);
+    ctx.strokeStyle = '#5a3a8a'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(g.x, GROUND_Y); ctx.lineTo(g.x+g.w, GROUND_Y); ctx.stroke();
+    ctx.strokeStyle = 'rgba(120,80,200,0.3)'; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.moveTo(g.x, GROUND_Y+1); ctx.lineTo(g.x+g.w, GROUND_Y+1); ctx.stroke();
+  }
+
+  // 플랫폼
+  for (const p of lv.platforms) {
+    const bx = p.x, by = p.top;
+    const bGrad = ctx.createLinearGradient(bx, by, bx, GROUND_Y);
+    bGrad.addColorStop(0, '#2a1555'); bGrad.addColorStop(1, '#1a0a3e');
+    ctx.fillStyle = bGrad; ctx.fillRect(bx, by, p.w, p.h);
+    ctx.strokeStyle = 'rgba(180,160,220,0.25)'; ctx.lineWidth = 2; ctx.strokeRect(bx, by, p.w, p.h);
+    ctx.strokeStyle = '#6a4aaa'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx+p.w, by); ctx.stroke();
+    for (const win of p.windows) {
+      const wx = bx+win.rx, wy = by+win.ry;
+      ctx.fillStyle = 'rgba(150,140,180,0.15)'; ctx.fillRect(wx-2, wy-2, win.w+4, win.h+4);
+      const wg = ctx.createLinearGradient(wx, wy, wx, wy+win.h);
+      wg.addColorStop(0, 'rgba(5,2,20,0.95)'); wg.addColorStop(0.6, 'rgba(30,15,60,0.8)'); wg.addColorStop(1, 'rgba(60,30,100,0.6)');
+      ctx.fillStyle = wg; ctx.fillRect(wx, wy, win.w, win.h);
+      if (win.h > 20) {
+        ctx.strokeStyle = 'rgba(100,70,150,0.35)'; ctx.lineWidth = 1;
+        const midY = wy + win.h * 0.45;
+        ctx.beginPath(); ctx.moveTo(wx, midY); ctx.lineTo(wx+win.w, midY); ctx.stroke();
+        if (win.w > 15) { const midX = wx+win.w/2; ctx.beginPath(); ctx.moveTo(midX, midY); ctx.lineTo(midX, wy+win.h); ctx.stroke(); }
+      }
+    }
+  }
+
+  // 포탈
+  for (const portal of lv.portals) {
+    const px = portal.x, py = GROUND_Y - 40;
+    const isCircle = portal.type === 'circle';
+    // 글로우
+    ctx.save();
+    ctx.shadowColor = isCircle ? '#ffaa44' : '#4dff88';
+    ctx.shadowBlur = 25;
+    ctx.strokeStyle = isCircle ? '#ffaa44' : '#4dff88';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(px, py - 20, 28, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    // 내부 아이콘
+    ctx.fillStyle = isCircle ? 'rgba(255,170,68,0.3)' : 'rgba(77,255,136,0.3)';
+    ctx.beginPath(); ctx.arc(px, py - 20, 22, 0, Math.PI * 2); ctx.fill();
+    // 심볼
+    ctx.fillStyle = isCircle ? '#ffaa44' : '#4dff88';
+    ctx.font = 'bold 20px sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(isCircle ? '●' : '■', px, py - 20);
+    ctx.restore();
+  }
+
+  // 점프패드
+  if (lv.jumpPads) {
+    for (const pad of lv.jumpPads) {
+      const px = pad.x, py = GROUND_Y;
+      // 발판 베이스
+      ctx.fillStyle = '#ffdd00';
+      ctx.shadowColor = '#ffdd00'; ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.moveTo(px - 25, py);
+      ctx.lineTo(px + 25, py);
+      ctx.lineTo(px + 20, py - 12);
+      ctx.lineTo(px - 20, py - 12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      // 테두리
+      ctx.strokeStyle = '#ffaa00'; ctx.lineWidth = 2;
+      ctx.stroke();
+      // 위쪽 화살표
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.moveTo(px, py - 28);
+      ctx.lineTo(px - 8, py - 18);
+      ctx.lineTo(px + 8, py - 18);
+      ctx.closePath();
+      ctx.fill();
+      // 화살표 줄기
+      ctx.fillRect(px - 3, py - 18, 6, 8);
+    }
+  }
+
+  // 가시
+  for (const sx of lv.spikes) {
+    ctx.fillStyle = '#ff4444';
+    ctx.beginPath(); ctx.moveTo(sx-20, GROUND_Y); ctx.lineTo(sx+20, GROUND_Y); ctx.lineTo(sx, GROUND_Y-50); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#ff6666'; ctx.lineWidth = 2; ctx.stroke();
+  }
+
+  // 골인 라인
+  ctx.strokeStyle = '#44ff88'; ctx.lineWidth = 4;
+  ctx.setLineDash([10, 10]);
+  ctx.beginPath(); ctx.moveTo(lv.levelEnd, 0); ctx.lineTo(lv.levelEnd, 720); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // 플레이어
+  if (gameState !== 'dead') {
+    ctx.save();
+    ctx.translate(player.x, player.y);
+    ctx.rotate(player.rotation);
+
+    if (playerForm === 'circle') {
+      // 동그라미 모드
+      ctx.fillStyle = '#ffaa44';
+      ctx.shadowColor = '#ffaa44'; ctx.shadowBlur = 15;
+      ctx.beginPath(); ctx.arc(0, 0, PLAYER_SIZE / 2, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = '#cc8833'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(0, 0, PLAYER_SIZE / 2, 0, Math.PI * 2); ctx.stroke();
+      // 눈
+      ctx.fillStyle = '#fff'; ctx.fillRect(3, -12, 18, 18);
+      ctx.fillStyle = '#000'; ctx.fillRect(11, -8, 10, 10);
+      // 더블점프 인디케이터
+      ctx.fillStyle = jumpsLeft > 0 ? 'rgba(255,255,255,0.7)' : 'rgba(255,255,255,0.2)';
+      ctx.beginPath(); ctx.arc(-10, 20, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = jumpsLeft > 1 ? 'rgba(255,255,255,0.7)' : 'rgba(255,255,255,0.2)';
+      ctx.beginPath(); ctx.arc(10, 20, 4, 0, Math.PI * 2); ctx.fill();
+    } else {
+      // 큐브 모드
+      ctx.fillStyle = '#4dff88';
+      ctx.fillRect(-PLAYER_SIZE/2, -PLAYER_SIZE/2, PLAYER_SIZE, PLAYER_SIZE);
+      ctx.strokeStyle = '#2adc64'; ctx.lineWidth = 3;
+      ctx.strokeRect(-PLAYER_SIZE/2, -PLAYER_SIZE/2, PLAYER_SIZE, PLAYER_SIZE);
+      ctx.fillStyle = '#fff'; ctx.fillRect(5, -12, 18, 18);
+      ctx.fillStyle = '#000'; ctx.fillRect(13, -8, 10, 10);
+    }
+    ctx.restore();
+  }
+
+  ctx.restore();
+
+  // 모드 표시 HUD
+  if (gameState === 'playing') {
+    ctx.save();
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = playerForm === 'circle' ? '#ffaa44' : '#4dff88';
+    ctx.font = 'bold 16px monospace';
+    const modeText = playerForm === 'circle' ? '● 더블점프' : '■ 큐브';
+    ctx.fillText(modeText, 20, 30);
+    ctx.restore();
+  }
+}
+
+// === 시작 ===
+ui.style.display = 'none';
+requestAnimationFrame((t) => { lastTime = t; requestAnimationFrame(update); });
+</script>
+</body>
+</html>
