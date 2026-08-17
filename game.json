@@ -1,0 +1,14 @@
+{
+  "slug": "jump-map",
+  "title": "점프맵",
+  "emoji": "🔺",
+  "category": "플랫포머",
+  "description": "한 번만 실수해도 처음으로 돌아가는 리듬 점프 게임",
+  "longDescription": "지오메트리 대시처럼 자동으로 달리는 캐릭터를 타이밍 맞춰 점프시키는 게임입니다. 가시에 닿으면 바로 처음부터. 손가락이 기억할 때까지 반복하는 맛으로 하는 게임입니다.",
+  "techStack": [
+    "HTML Canvas",
+    "JavaScript"
+  ],
+  "createdAt": "2025-07",
+  "featured": false
+}
